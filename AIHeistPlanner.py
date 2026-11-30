@@ -282,14 +282,79 @@ class HeistPlanner:
                     grid[row][column] = "*"
         print(f"\nMuseum with {algorithm} Path (*):")
         self.grid_layout.heist_grid(grid)
+        
+    # Display the results of one search algorithm
+    def display_algorithm_results(self, algorithm, path, explored, execution_time, grid):
+        print(f"\n{'=' * 45}")
+        print(f"{algorithm} RESULTS")
+        print("=" * 45)
+        
+        # Check whether a path was found
+        path_found = path is not None
+        print(f"Path found: {'Yes' if path_found else 'No'}")
+        
+        if path_found:
+            coordinates = [(row, column) for row, column, _ in path]
+            
+            # Check whehther the treasure was collected
+            treasure_collected = path[-1][2]
+            
+            # Check whether the AI reached the exit
+            reached_exit = path[-1][:2] == self.exit_position
+            
+            # Determine whether the heist was successful or not
+            heist_successful = treasure_collected and reached_exit
+            
+            print("\nPath coordinates:")
+            print(" -> ".join(str(position) for position in coordinates))
+            
+            print(f"\nTotal steps: {len(path) - 1}")
+            print(f"Nodes explored: {explored}")
+            print(f"Execution time: {execution_time:.6f} seconds")
+            
+            print(
+                f"Treasure collected: "
+                f"{'Yes' if treasure_collected else 'No'}"
+            )
+            
+            print(
+                f"Reached exit: "
+                f"{'Yes' if reached_exit else 'No'}"
+            )
+            
+            print(
+                f"\nFinal Heist Status: "
+                f"{'SUCCESSFUL' if heist_successful else 'FAILED'}"
+            )
+        else:
+            print("Path coordinates: None")
+            print("Total steps: N/A")
+            print(f"Nodes explored: {explored}")
+            print(f"Execution time: {execution_time:.6f} seconds")
+            print("Treasure collected: No")
+            print("Reached exit: No")
 
     # Run A* and BFS
     def run_solutions(self):
+        # Create the museum grid
         grid = self.grid_layout.create_game_board()
+        
+        # Display museum information
+        print("\n" + "=" * 45)
+        print("Museum Heist Simulation")
+        print("=" * 45)
+        
+        print(f"\nGrid size: {self.grid_layout.rows} x "
+              f"{self.grid_layout.columns}")
+        
+        print(f"AI starting position: {self.ai_agent_position}")
+        print(f"Treasure location: {self.treasure_position}")
+        print(f"Exit location: {self.exit_position}")
+        
         print("\nOriginal Heist Grid:")
-
         self.grid_layout.heist_grid(grid)
-
+        
+        # Create BFS search object
         bfs = Heist_BFS(
             start=self.ai_agent_position,
             treasure=self.treasure_position,
@@ -297,53 +362,41 @@ class HeistPlanner:
             grid=grid
         )
 
+        # Create A* search object
         a_star = Heist_A_star(
             start=self.ai_agent_position,
             treasure=self.treasure_position,
             exit=self.exit_position,
             grid=grid
         )
+        
+        # Measure execution time for BFS
+        start_time = time.perf_counter()
+        bfs_path, bfs_explored = bfs.BFS()
+        execution_time_bfs = time.perf_counter() - start_time
 
         # Measure execution time for A*
         start_time = time.perf_counter()
         a_star_path, a_star_explored = a_star.A_star()
         execution_time_a_star = time.perf_counter() - start_time
 
-        # Measure execution time for BFS
-        start_time = time.perf_counter()
-        bfs_path, bfs_explored = bfs.BFS()
-        execution_time_bfs = time.perf_counter() - start_time
-
+        # Display the results for BFS
+        self.display_algorithm_results(
+            "BFS",
+            bfs_path,
+            bfs_explored,
+            execution_time_bfs,
+            grid
+        )
+        
         # Display the results for A*
-        print("\nA* Results:")
-        if a_star_path:
-            print("Path: ", [(row, column) for row, column, _ in a_star_path])
-            print("Path length: ", len(a_star_path) - 1)
-            print("Nodes explored: ", a_star_explored)
-            print(f"Execution time: {execution_time_a_star:.6f} seconds")
-            
-            # Display A* path on grid
-            self.show_path(a_star_path, grid, "A*")
-        else:
-            print("No path found.")
-            print("Nodes explored: ", a_star_explored)
-            print(f"Execution time: {execution_time_a_star:.6f} seconds")
-
-        # Display the results for BFS 
-        print("\nBFS Results:")
-
-        if bfs_path:
-            print("Path: ", [(row, column) for row, column, _ in bfs_path])
-            print("Path length: ", len(bfs_path) - 1)
-            print("Nodes explored: ", bfs_explored)
-            print(f"Execution time: {execution_time_bfs:.6f} seconds")
-            
-            # Show the BFS path on the grid
-            self.show_path(bfs_path, grid, "BFS")
-        else:
-            print("No path found.")
-            print("Nodes explored: ", bfs_explored)
-            print(f"Execution time: {execution_time_bfs:.6f} seconds")
+        self.display_algorithm_results(
+            "A*",
+            a_star_path,
+            a_star_explored,
+            execution_time_a_star,
+            grid
+        )
 
         return bfs_path
 
@@ -496,8 +549,21 @@ class HeistEvaluator:
 
 # Run the program
 if __name__ == "__main__":
+    
+    # Generate museum layouts
     layouts = grid_layout.generate_layouts()
+    
+    # Run detailed museum heist simulation
+    print("\nRunning individual museum heist simulation")
+    
+    planner = HeistPlanner(layouts[0])
+    planner.run_solutions()
+    
+    # Evaluate BFS & A* across all layouts
+    print("\nRunning full algorithm evaluation")
+    
     evaluator = HeistEvaluator(layouts)
     evaluator.evaluate_layouts()
+    
     summary = evaluator.calculate_metrics()
     evaluator.display_summary(summary)
