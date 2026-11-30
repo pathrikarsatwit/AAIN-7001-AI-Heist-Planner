@@ -3,7 +3,7 @@ import itertools
 import random
 import time
 from collections import deque
-
+from statistics import mean
 
 class grid_layout:
 
@@ -41,7 +41,7 @@ class grid_layout:
             for dc in [-1, 1]:
                 new_column = column + dc
 
-                if (0 <= new_column < self.columns
+                if (0 <= new_column < self.columns - 1
                         and self.grid[row][new_column] == "."):
                     self.grid[row][new_column] = "X"
 
@@ -346,11 +346,158 @@ class HeistPlanner:
             print(f"Execution time: {execution_time_bfs:.6f} seconds")
 
         return bfs_path
+
+# Evaluates BFS and A* search across multiple museum layouts
+class HeistEvaluator:
+    def __init__(self, layouts):
+        self.layouts = layouts
+        self.results = []
+        
+    # Run both algorithms on each layout
+    def evaluate_layouts(self):
+        for layout in self.layouts:
+            grid = layout.create_game_board()
+            
+            algorithms = {
+                "BFS": Heist_BFS,
+                "A*": Heist_A_star
+            }
+            
+            for algorithm_name, algorithm_class in algorithms.items():
+                search = algorithm_class(
+                    start=layout.ai_agent_position,
+                    treasure=layout.treasure_position,
+                    exit=layout.exit_position,
+                    grid=grid
+                )
+                
+                # Measure execution time
+                start_time = time.perf_counter()
+                
+                if algorithm_name == "BFS":
+                    path, explored = search.BFS()
+                else:
+                    path, explored = search.A_star()
+                
+                execution_time = time.perf_counter() - start_time
+                
+                # Store evaluation results
+                result = {
+                    "layout_id": layout.layout_id,
+                    "grid_size": layout.rows,
+                    "algorithm": algorithm_name,
+                    "success": path is not None,
+                    "path_length": len(path) - 1 if path else None,
+                    "nodes_explored": explored,
+                    "execution_time": execution_time
+                }
+                
+                self.results.append(result)
+        
+        return self.results
     
+    # Calculate average metrics for each algorithm and grid size
+    def calculate_metrics(self):
+        summary = []
+        
+        for size in (10, 15, 20):
+            for algorithm in ("BFS", "A*"):
+                group = [
+                    result for result in self.results
+                    if result["grid_size"] == size
+                    and result["algorithm"] == algorithm
+                ]
+                
+                successful_runs = [
+                    result for result in group
+                    if result["success"]
+                ]
+                
+                total_runs = len(group)
+                successful_count = len(successful_runs)
+                
+                # Calculate success rate
+                success_rate = (
+                    successful_count / total_runs * 100
+                    if total_runs > 0 else 0
+                )
+                
+                # Calculate average path length among successful runs
+                average_path_length = (
+                    mean(r["path_length"] for r in successful_runs)
+                    if successful_runs else None
+                )
+                
+                # Average nodes explored across all runs
+                average_nodes = (
+                    mean(r["nodes_explored"] for r in group)
+                    if group else None
+                )
+                
+                # Average execution time across all runs
+                average_time = (
+                    mean(r["execution_time"] for r in group)
+                    if group else None
+                )
+                
+                summary.append({
+                    "grid_size": size,
+                    "algorithm": algorithm,
+                    "average_path_length": average_path_length,
+                    "average_nodes_explored": average_nodes,
+                    "average_execution_time": average_time,
+                    "success_rate": success_rate
+                })
+                
+        return summary
+    
+    # Display the evaluation summary
+    def display_summary(self, summary):
+        print("\nEvaluation Summary:")
+        
+        print(
+            f"{'Grid Size':<10}"
+            f"{'Algorithm':<12}"
+            f"{'Avg Path Length':<12}"
+            f"{'Avg Nodes Explored':<14}"
+            f"{'Avg Execution Time (s)':<16}"
+            f"{'Success Rate (%)':<14}"
+        )
+        
+        print("-" * 78)
+        
+        for result in summary:
+            path_length = (
+                f"{result['average_path_length']:.2f}"
+                if result["average_path_length"] is not None
+                else "N/A"
+            )
+            
+            nodes_explored = (
+                f"{result['average_nodes_explored']:.2f}"
+                if result["average_nodes_explored"] is not None
+                else "N/A"
+            )
+            
+            execution_time = (
+                f"{result['average_execution_time']:.6f}"
+                if result["average_execution_time"] is not None
+                else "N/A"
+            )
+            
+            print(
+                f"{result['grid_size']}x{result['grid_size']:<6}"
+                f"{result['algorithm']:<12}"
+                f"{path_length:<12}"
+                f"{nodes_explored:<14}"
+                f"{execution_time:<16}"
+                f"{result['success_rate']:.2f}%"
+            )
 
 # Run the program
 if __name__ == "__main__":
     layouts = grid_layout.generate_layouts()
-    selected_layout = random.choice(layouts)
-    heist = HeistPlanner(selected_layout)
-    heist.run_solutions()
+    evaluator = HeistEvaluator(layouts)
+    evaluator.evaluate_layouts()
+    summary = evaluator.calculate_metrics()
+    evaluator.display_summary(summary)
