@@ -5,6 +5,9 @@ import time
 from collections import deque
 from statistics import mean
 
+# Edit this list to test additional museum grid sizes.
+EVALUATION_GRID_SIZES = (10, 15, 20, 50, 300,400,500)
+
 class grid_layout:
 
     @classmethod
@@ -12,7 +15,7 @@ class grid_layout:
         rng = random.Random(seed)
         layouts = []
 
-        for size in (10, 15, 20):
+        for size in EVALUATION_GRID_SIZES:
             for layout_number in range(1, 21):
                 layout = cls()
                 layout.rows = layout.columns = size
@@ -453,7 +456,7 @@ class HeistEvaluator:
     def calculate_metrics(self):
         summary = []
         
-        for size in (10, 15, 20):
+        for size in EVALUATION_GRID_SIZES:
             for algorithm in ("BFS", "A*"):
                 group = [
                     result for result in self.results
@@ -506,44 +509,54 @@ class HeistEvaluator:
     
     # Display the evaluation summary
     def display_summary(self, summary):
-        print("\nEvaluation Summary:")
-        
+        print("\n" + "=" * 78)
+        print("BASELINE RESULTS - BFS")
+        print("=" * 78)
+        self.display_algorithm_summary(summary, "BFS")
+
+        print("\n" + "=" * 78)
+        print("A* RESULTS")
+        print("=" * 78)
+        self.display_algorithm_summary(summary, "A*")
+
+    def display_algorithm_summary(self, summary, algorithm_name):
         print(
             f"{'Grid Size':<10}"
-            f"{'Algorithm':<12}"
-            f"{'Avg Path Length':<12}"
-            f"{'Avg Nodes Explored':<14}"
-            f"{'Avg Execution Time (s)':<16}"
+            f"{'Avg Path Length':<18}"
+            f"{'Avg Nodes Explored':<20}"
+            f"{'Avg Execution Time (s)':<24}"
             f"{'Success Rate (%)':<14}"
         )
-        
+
         print("-" * 78)
-        
+
         for result in summary:
+            if result["algorithm"] != algorithm_name:
+                continue
+
             path_length = (
                 f"{result['average_path_length']:.2f}"
                 if result["average_path_length"] is not None
                 else "N/A"
             )
-            
+
             nodes_explored = (
                 f"{result['average_nodes_explored']:.2f}"
                 if result["average_nodes_explored"] is not None
                 else "N/A"
             )
-            
+
             execution_time = (
                 f"{result['average_execution_time']:.6f}"
                 if result["average_execution_time"] is not None
                 else "N/A"
             )
-            
+
             print(
                 f"{result['grid_size']}x{result['grid_size']:<6}"
-                f"{result['algorithm']:<12}"
-                f"{path_length:<12}"
-                f"{nodes_explored:<14}"
-                f"{execution_time:<16}"
+                f"{path_length:<18}"
+                f"{nodes_explored:<20}"
+                f"{execution_time:<24}"
                 f"{result['success_rate']:.2f}%"
             )
 
@@ -551,7 +564,7 @@ class HeistEvaluator:
 if __name__ == "__main__":
     
     # Generate museum layouts
-    layouts = grid_layout.generate_layouts()
+    layouts = grid_layout.generate_layouts(seed=42)
     
     # Run detailed museum heist simulation
     print("\nRunning individual museum heist simulation")
