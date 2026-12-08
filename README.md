@@ -94,6 +94,8 @@ The two search algorithms will be compared using the following measurements:
 |500×500| A*| 1,497| 224,841.20| 1.013783| 100% |
 
 
+*Table 1. Performance comparison of BFS (baseline) and A across different museum grid sizes*
+
 
 The experimental results demonstrate that both BFS and A* successfully solved the museum heist navigation problem across all tested grid sizes. Both algorithms produced the same average path lengths and achieved a 100% success rate. However, A* consistently reduced the number of nodes explored, while BFS generally achieved lower execution times, particularly in the larger environments. These findings demonstrate the trade-off between reducing the search space and the additional computational overhead associated with informed search algorithms. Although A* examined fewer states, BFS proved faster in most of the larger grid experiments.
 
