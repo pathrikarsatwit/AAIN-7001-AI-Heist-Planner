@@ -110,3 +110,6 @@ Possible future improvements include:
 - Supporting rectangular grid sizes such as 50x100 and 100x50.
 - Allowing users to customize museum layouts and choose which search algorithm to run.
 - Expanding the evaluation with additional layouts and obstacles arrangements.
+
+## How to run the project
+Use the command "git clone https://github.com/pathrikarsatwit/AAIN-7001-AI-Heist-Planner.git" to clone the project locally. Then using the command "python .\AIHeistPlanner.py" run the file. 
