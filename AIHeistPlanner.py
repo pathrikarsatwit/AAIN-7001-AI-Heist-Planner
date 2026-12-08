@@ -1,8 +1,108 @@
 import heapq
 import itertools
+import random
 import time
 from collections import deque
+from statistics import mean
 
+# Edit this list to test additional museum grid sizes.
+EVALUATION_GRID_SIZES = (10, 15, 20, 50, 300,400,500)
+
+class grid_layout:
+
+    @classmethod
+    def generate_layouts(cls, seed=None):
+        rng = random.Random(seed)
+        layouts = []
+
+        for size in EVALUATION_GRID_SIZES:
+            for layout_number in range(1, 21):
+                layout = cls()
+                layout.rows = layout.columns = size
+                layout.layout_id = f"{size}x{size}-{layout_number:02d}"
+                layout.generate_game_elements(rng)
+                layouts.append(layout)
+
+        return layouts
+
+    def create_game_board(self):
+
+        # Create an empty board
+        self.grid = [
+            ["." for _ in range(self.columns)]
+            for _ in range(self.rows)
+        ]
+
+        # Add obstacles
+        for row, column in self.obstacles:
+            self.grid[row][column] = "#"
+
+        # Add cameras and their detection zones
+        for row, column in self.camera_positions:
+            self.grid[row][column] = "C"
+
+            for dc in [-1, 1]:
+                new_column = column + dc
+
+                if (0 <= new_column < self.columns - 1
+                        and self.grid[row][new_column] == "."):
+                    self.grid[row][new_column] = "X"
+
+        # Add guards
+        for row, column in self.guard_positions:
+            self.grid[row][column] = "G"
+
+        # Add treasure
+        tr, tc = self.treasure_position
+        self.grid[tr][tc] = "T"
+
+        # Add exit
+        er, ec = self.exit_position
+        self.grid[er][ec] = "E"
+
+        # Add AI agent
+        ar, ac = self.ai_agent_position
+        self.grid[ar][ac] = "A"
+
+        return self.grid
+
+    def generate_game_elements(self, rng):
+        size = self.rows
+        area = self.rows * self.columns
+        obstacle_min = max(6, area // 24)
+        obstacle_max = max(obstacle_min, area // 12)
+        obstacle_count = rng.randint(obstacle_min, obstacle_max)
+        camera_count = rng.randint(1, max(2, size // 5))
+        guard_count = rng.randint(1, max(2, size // 5))
+
+        # Keep the top row and rightmost column clear for a valid route.
+        available_positions = [
+            (row, column)
+            for row in range(1, self.rows)
+            for column in range(self.columns - 1)
+        ]
+        positions = rng.sample(
+            available_positions,
+            obstacle_count + camera_count + guard_count
+        )
+
+        self.obstacles = positions[:obstacle_count]
+        self.camera_positions = positions[
+            obstacle_count:obstacle_count + camera_count
+        ]
+        self.guard_positions = positions[obstacle_count + camera_count:]
+
+        self.ai_agent_position = (0, 0)
+        self.exit_position = (0, self.columns - 1)
+        self.treasure_position = (self.rows - 1, self.columns - 1)
+
+    # Print the grid
+    def heist_grid(self, grid):
+    # Print column headers
+        print("    " + "".join(f"{c:3}" for c in range(self.columns)))
+    # Print grid rows
+        for r, row in enumerate(grid):
+            print(f"{r:3} " + "".join(f"{cell:3}" for cell in row))
 
 # Shared search logic for both BFS and A* search
 class HeistSearch:
@@ -164,155 +264,319 @@ class Heist_BFS(HeistSearch):
 
 # Manages the heist planning including the grid, game elements, and running the search algorithms
 class HeistPlanner:
-    def __init__(self, columns, rows):
-        self.columns = columns
-        self.rows = rows
 
-        # Agent, treasure, and exit positions
-        self.ai_agent_position = (0, 0)
-        self.treasure_position = (7, 7)
-        self.exit_position = (0, 7)
-        
-        # Obstacles
-        self.obstacles = [
-            (1, 2), (1, 3),
-            (2, 2), (3, 2),
-            (5, 3), (5, 4),
-            (2, 5), (3, 5),
-            (4, 5), (5, 5),
-            (6, 2), (6, 3)
-        ]
-        
-        # Security camera positions
-        self.camera_positions = [
-            (4, 3), (5, 6)
-        ]
-        
-        # Security guard positions
-        self.guard_positions = [
-            (7, 6), (2, 4)
-        ]
-       
-    # Create the game board/grid 
-    def create_game_board(self):
-        grid = [
-            ["." for _ in range(self.columns)] for _ in range(self.rows)
-        ]
-        
-        # Add obstacles, cameras, and guards to the grid
-        for row, column in self.obstacles:
-            grid[row][column] = "#"
-        
-        for row, column in self.camera_positions:
-            grid[row][column] = "C"
-            
-            for dc in [-1, 1]:
-                new_column = column + dc
-                
-                if 0 <= new_column < self.columns:
-                    if grid[row][new_column] == ".":
-                        grid[row][new_column] = "X"
-                        
-        for row, column in self.guard_positions:
-            grid[row][column] = "G"
-            
-           
-        tr, tc = self.treasure_position
-        grid[tr][tc] = "T"
-            
-        er, ec = self.exit_position
-        grid[er][ec] = "E"
-            
-        ar, ac = self.ai_agent_position
-        grid[ar][ac] = "A"
-            
-        return grid
-            
+    def __init__(self, grid_layout):
 
-    # Print the grid
-    def heist_grid(self, grid):
-        print(" " + " ".join(str(c) for c in range(self.columns)))
-        
-        for r, row in enumerate(grid):
-            print(r, " ".join(str(cell) for cell in row))
-           
-    # Display BFS path on the grid 
-    def show_path(self, path):
-        grid = self.create_game_board()
-        
+        self.grid_layout = grid_layout
+
+        # Store positions in HeistPlanner
+        self.ai_agent_position = self.grid_layout.ai_agent_position
+        self.treasure_position = self.grid_layout.treasure_position
+        self.exit_position = self.grid_layout.exit_position
+
+    # Display BFS path on the grid
+    def show_path(self, path, original_grid, algorithm):
+        grid = [row[:] for row in original_grid]
         if path:
             for row, column, has_treasure in path[1:-1]:
                 if (row, column) not in [
                     self.treasure_position,
-                    self.exit_position
-                ]:
+                    self.exit_position]:
                     grid[row][column] = "*"
-                    
-        print("\nMuseum with BFS Path (*):")
-        self.heist_grid(grid)
-
-    # Run A* and BFS and display the results
-    def run_solutions(self):
-        grid = self.create_game_board()
-
-        print("\nOriginal Heist Grid:")
-        self.heist_grid(grid)
-
-        bfs = Heist_BFS(
-            start = self.ai_agent_position, 
-            treasure = self.treasure_position, 
-            exit = self.exit_position, 
-            grid = grid
-        )
+        print(f"\nMuseum with {algorithm} Path (*):")
+        self.grid_layout.heist_grid(grid)
         
-        a_star = Heist_A_star(
-            start= self.ai_agent_position, 
-            treasure = self.treasure_position, 
-            exit = self.exit_position, 
-            grid = grid
+    # Display the results of one search algorithm
+    def display_algorithm_results(self, algorithm, path, explored, execution_time, grid):
+        print(f"\n{'=' * 45}")
+        print(f"{algorithm} RESULTS")
+        print("=" * 45)
+        
+        # Check whether a path was found
+        path_found = path is not None
+        print(f"Path found: {'Yes' if path_found else 'No'}")
+        
+        if path_found:
+            coordinates = [(row, column) for row, column, _ in path]
+            
+            # Check whehther the treasure was collected
+            treasure_collected = path[-1][2]
+            
+            # Check whether the AI reached the exit
+            reached_exit = path[-1][:2] == self.exit_position
+            
+            # Determine whether the heist was successful or not
+            heist_successful = treasure_collected and reached_exit
+            
+            print("\nPath coordinates:")
+            print(" -> ".join(str(position) for position in coordinates))
+            
+            print(f"\nTotal steps: {len(path) - 1}")
+            print(f"Nodes explored: {explored}")
+            print(f"Execution time: {execution_time:.6f} seconds")
+            
+            print(
+                f"Treasure collected: "
+                f"{'Yes' if treasure_collected else 'No'}"
+            )
+            
+            print(
+                f"Reached exit: "
+                f"{'Yes' if reached_exit else 'No'}"
+            )
+            
+            print(
+                f"\nFinal Heist Status: "
+                f"{'SUCCESSFUL' if heist_successful else 'FAILED'}"
+            )
+        else:
+            print("Path coordinates: None")
+            print("Total steps: N/A")
+            print(f"Nodes explored: {explored}")
+            print(f"Execution time: {execution_time:.6f} seconds")
+            print("Treasure collected: No")
+            print("Reached exit: No")
+
+    # Run A* and BFS
+    def run_solutions(self):
+        # Create the museum grid
+        grid = self.grid_layout.create_game_board()
+        
+        # Display museum information
+        print("\n" + "=" * 45)
+        print("Museum Heist Simulation")
+        print("=" * 45)
+        
+        print(f"\nGrid size: {self.grid_layout.rows} x "
+              f"{self.grid_layout.columns}")
+        
+        print(f"AI starting position: {self.ai_agent_position}")
+        print(f"Treasure location: {self.treasure_position}")
+        print(f"Exit location: {self.exit_position}")
+        
+        print("\nOriginal Heist Grid:")
+        self.grid_layout.heist_grid(grid)
+        
+        # Create BFS search object
+        bfs = Heist_BFS(
+            start=self.ai_agent_position,
+            treasure=self.treasure_position,
+            exit=self.exit_position,
+            grid=grid
         )
 
-        # Measure execution time for A*
-        start_time = time.perf_counter()
-        a_star_path, a_star_explored = a_star.A_star()
-        execution_time_a_star = time.perf_counter() - start_time
+        # Create A* search object
+        a_star = Heist_A_star(
+            start=self.ai_agent_position,
+            treasure=self.treasure_position,
+            exit=self.exit_position,
+            grid=grid
+        )
         
         # Measure execution time for BFS
         start_time = time.perf_counter()
         bfs_path, bfs_explored = bfs.BFS()
         execution_time_bfs = time.perf_counter() - start_time
+
+        # Measure execution time for A*
+        start_time = time.perf_counter()
+        a_star_path, a_star_explored = a_star.A_star()
+        execution_time_a_star = time.perf_counter() - start_time
+
+        # Display the results for BFS
+        self.display_algorithm_results(
+            "BFS",
+            bfs_path,
+            bfs_explored,
+            execution_time_bfs,
+            grid
+        )
         
         # Display the results for A*
-        print("\nA* Results: ")
-        if a_star_path:
-            print("Path: ", [(row, column) for row, column, _ in a_star_path])
-            print("Path length: ", len(a_star_path) - 1)
-            print("Nodes explored: ", a_star_explored)
-            print(f"Execution time: {execution_time_a_star:.6f} seconds")
-        else:
-            print("No path found.")
-            print("Nodes explored: ", a_star_explored)
-            print(f"Execution time: {execution_time_a_star:.6f} seconds")
-        
-        # Display the results for BFS 
-        print("\nBFS Results:")
-        if bfs_path:
-            print("Path: ", [(row, column) for row, column, _ in bfs_path])
-            print("Path length: ", len(bfs_path) - 1)
-            print("Nodes explored: ", bfs_explored)
-            print(f"Execution time: {execution_time_bfs:.6f} seconds")
-            
-            # Show the BFS path on the grid
-            self.show_path(bfs_path)
-        else:
-            print("No path found.")
-            print("Nodes explored: ", bfs_explored)
-            print(f"Execution time: {execution_time_bfs:.6f} seconds")
-            
+        self.display_algorithm_results(
+            "A*",
+            a_star_path,
+            a_star_explored,
+            execution_time_a_star,
+            grid
+        )
+
         return bfs_path
+
+# Evaluates BFS and A* search across multiple museum layouts
+class HeistEvaluator:
+    def __init__(self, layouts):
+        self.layouts = layouts
+        self.results = []
+        
+    # Run both algorithms on each layout
+    def evaluate_layouts(self):
+        for layout in self.layouts:
+            grid = layout.create_game_board()
+            
+            algorithms = {
+                "BFS": Heist_BFS,
+                "A*": Heist_A_star
+            }
+            
+            for algorithm_name, algorithm_class in algorithms.items():
+                search = algorithm_class(
+                    start=layout.ai_agent_position,
+                    treasure=layout.treasure_position,
+                    exit=layout.exit_position,
+                    grid=grid
+                )
+                
+                # Measure execution time
+                start_time = time.perf_counter()
+                
+                if algorithm_name == "BFS":
+                    path, explored = search.BFS()
+                else:
+                    path, explored = search.A_star()
+                
+                execution_time = time.perf_counter() - start_time
+                
+                # Store evaluation results
+                result = {
+                    "layout_id": layout.layout_id,
+                    "grid_size": layout.rows,
+                    "algorithm": algorithm_name,
+                    "success": path is not None,
+                    "path_length": len(path) - 1 if path else None,
+                    "nodes_explored": explored,
+                    "execution_time": execution_time
+                }
+                
+                self.results.append(result)
+        
+        return self.results
     
+    # Calculate average metrics for each algorithm and grid size
+    def calculate_metrics(self):
+        summary = []
+        
+        for size in EVALUATION_GRID_SIZES:
+            for algorithm in ("BFS", "A*"):
+                group = [
+                    result for result in self.results
+                    if result["grid_size"] == size
+                    and result["algorithm"] == algorithm
+                ]
+                
+                successful_runs = [
+                    result for result in group
+                    if result["success"]
+                ]
+                
+                total_runs = len(group)
+                successful_count = len(successful_runs)
+                
+                # Calculate success rate
+                success_rate = (
+                    successful_count / total_runs * 100
+                    if total_runs > 0 else 0
+                )
+                
+                # Calculate average path length among successful runs
+                average_path_length = (
+                    mean(r["path_length"] for r in successful_runs)
+                    if successful_runs else None
+                )
+                
+                # Average nodes explored across all runs
+                average_nodes = (
+                    mean(r["nodes_explored"] for r in group)
+                    if group else None
+                )
+                
+                # Average execution time across all runs
+                average_time = (
+                    mean(r["execution_time"] for r in group)
+                    if group else None
+                )
+                
+                summary.append({
+                    "grid_size": size,
+                    "algorithm": algorithm,
+                    "average_path_length": average_path_length,
+                    "average_nodes_explored": average_nodes,
+                    "average_execution_time": average_time,
+                    "success_rate": success_rate
+                })
+                
+        return summary
+    
+    # Display the evaluation summary
+    def display_summary(self, summary):
+        print("\n" + "=" * 78)
+        print("BASELINE RESULTS - BFS")
+        print("=" * 78)
+        self.display_algorithm_summary(summary, "BFS")
+
+        print("\n" + "=" * 78)
+        print("A* RESULTS")
+        print("=" * 78)
+        self.display_algorithm_summary(summary, "A*")
+
+    def display_algorithm_summary(self, summary, algorithm_name):
+        print(
+            f"{'Grid Size':<10}"
+            f"{'Avg Path Length':<18}"
+            f"{'Avg Nodes Explored':<20}"
+            f"{'Avg Execution Time (s)':<24}"
+            f"{'Success Rate (%)':<14}"
+        )
+
+        print("-" * 78)
+
+        for result in summary:
+            if result["algorithm"] != algorithm_name:
+                continue
+
+            path_length = (
+                f"{result['average_path_length']:.2f}"
+                if result["average_path_length"] is not None
+                else "N/A"
+            )
+
+            nodes_explored = (
+                f"{result['average_nodes_explored']:.2f}"
+                if result["average_nodes_explored"] is not None
+                else "N/A"
+            )
+
+            execution_time = (
+                f"{result['average_execution_time']:.6f}"
+                if result["average_execution_time"] is not None
+                else "N/A"
+            )
+
+            print(
+                f"{result['grid_size']}x{result['grid_size']:<6}"
+                f"{path_length:<18}"
+                f"{nodes_explored:<20}"
+                f"{execution_time:<24}"
+                f"{result['success_rate']:.2f}%"
+            )
 
 # Run the program
 if __name__ == "__main__":
-    heist = HeistPlanner(8, 8)
-    heist.run_solutions()
+    
+    # Generate museum layouts
+    layouts = grid_layout.generate_layouts(seed=42)
+    
+    # Run detailed museum heist simulation
+    print("\nRunning individual museum heist simulation")
+    
+    planner = HeistPlanner(layouts[0])
+    planner.run_solutions()
+    
+    # Evaluate BFS & A* across all layouts
+    print("\nRunning full algorithm evaluation")
+    
+    evaluator = HeistEvaluator(layouts)
+    evaluator.evaluate_layouts()
+    
+    summary = evaluator.calculate_metrics()
+    evaluator.display_summary(summary)
