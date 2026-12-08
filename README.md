@@ -48,6 +48,13 @@ In this project, each search state stores the thief's current row, column, and w
 
 BFS is used as the baseline algorithm because it finds the shortest path when every movement has the same cost.
 
+### A* 
+A* is an informed pathfinding and graph traversal algorithm that finds the shortest path from a starting point to a goal by considering both the actual cost of reaching the current position and an estimate of the remaining distance to the goal. 
+
+In this project,, we used Manhattan distance as the heuristic function to estimate the distance between two positions on the grid. Manhattan distance calculates the estimated number of horizontal and vertical movements required to travel between two cells. First, the agent must reach and collect the treasure, and then it must navigate to the exit. To account for these objectives, each search state stores three values: the thief's current row, current column, and a Boolean value indicating whether the treasure has been collected. Before collecting the treasure, the heuristic estimates the distance from the thief's current position to the treasure, followed by the distance from the treasure to the exit. Once the treasure has been collected, the heuristic only estimates the remaining distance between the thief and the exit. This allows A* to account for the order of the objectives when evaluating possible paths.
+
+Finally, we evaluated A* against our BFS baseline to understand how the two algorithms perform under the same testing conditions. 
+
 ## Evaluation Metrics
 Both algorithms were tested using the same randomly generated museum layouts to ensure a consistent comparison.
 The evaluation included seven grid sizes:
@@ -68,6 +75,27 @@ The two search algorithms will be compared using the following measurements:
 - **Success rate:** Percentage of museum layouts where an algorithm finds a valid path.
 
 ## Results Summary
+
+| Grid Size| Algorithm| Avg. Path Length| Avg. Nodes Explored| Avg. Time (seconds) |Success Rate|
+|---|---|---|---|---|---|
+|10×10| BFS| 27 |124.35 | 0.00038 | 100% |
+|10×10| A* | 27 | 87.7 | 0.000433 |100% |
+|15×15| BFS| 42| 298.45| 0.000677| 100%|
+|15×15| A*| 42| 204.5| 0.000886| 100% |
+|20×20| BFS| 57| 534.9| 0.00169 | 100% |
+|20×20| A*| 57| 365.55| 0.001833| 100% |
+|50×50| BFS| 147| 3,438.30| 0.009403| 100% |
+|50×50| A*| 147| 2,237.85| 0.009002| 100% |
+|300×300| BFS| 897| 125,687.65| 0.301035 | 100% |
+|300×300| A*| 897| 80,717.85| 0.365094 | 100% |
+|400×400| BFS | 1,197| 224,375.55| 0.522048 | 100% |
+|400×400| A*| 1,197| 143,428.65| 0.608481| 100% |
+|500×500| BFS| 1,497| 350,659.05| 0.871046 | 100% |
+|500×500| A*| 1,497| 224,841.20| 1.013783| 100% |
+
+
+
+The experimental results demonstrate that both BFS and A* successfully solved the museum heist navigation problem across all tested grid sizes. Both algorithms produced the same average path lengths and achieved a 100% success rate. However, A* consistently reduced the number of nodes explored, while BFS generally achieved lower execution times, particularly in the larger environments. These findings demonstrate the trade-off between reducing the search space and the additional computational overhead associated with informed search algorithms. Although A* examined fewer states, BFS proved faster in most of the larger grid experiments.
 
 
 ## Current Scope & Limitations
