@@ -38,9 +38,6 @@ The museum is represented as a 2D grid. Each cell represents a location that the
 |    *   | Path found by the search algorithm |
 
 ## Search Algorithms
-### A* Search
-A* explores the museum grid by prioritizing the states that appear closest to the goal. It uses a priority queue to keep track of which states to explore next, considering both the cost of the path taken so far and the estimated distance remaining to the goal. By using the manhattan distance heuristic, A* can guide the search toward the treasure and then the exit more efficiently. Because every move has the same cost and the heuristic is admissible, A* can find an optimal path when a valid path exists.
-
 ### Breadth-First Search (BFS)
 BFS is an uninformed search algorithm that explores neighboring positions level by level. It uses a First-In, First-Out (FIFO) queue to keep track of the states that need to be explored.
 
